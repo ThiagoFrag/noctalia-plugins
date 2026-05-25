@@ -51,6 +51,8 @@ Item {
 
   // ── NetworkManager VPN state ────────────────────────────────────────────
   property var nmVpnList: []
+  property bool nmCliAvailable: false
+  property bool nmEditorAvailable: false
   property var _nmPending: ({})
   property var _nmLines: []
 
@@ -93,8 +95,32 @@ Item {
       }
       // NetworkManager polls run independently — they don't depend on Mullvad.
       if (root.showNetworkManagerVpns) {
+        nmWhichProc.command = ["which", "nmcli"]
+        nmWhichProc.running = true
+        nmEditorWhichProc.command = ["which", "nm-connection-editor"]
+        nmEditorWhichProc.running = true
+      }
+    }
+  }
+
+  Process {
+    id: nmWhichProc
+    stdout: StdioCollector {}
+    stderr: StdioCollector {}
+    onExited: (code) => {
+      root.nmCliAvailable = (code === 0)
+      if (root.nmCliAvailable) {
         nmListProc.running = true
       }
+    }
+  }
+
+  Process {
+    id: nmEditorWhichProc
+    stdout: StdioCollector {}
+    stderr: StdioCollector {}
+    onExited: (code) => {
+      root.nmEditorAvailable = (code === 0)
     }
   }
 
@@ -438,12 +464,20 @@ Item {
   }
 
   function nmAdd(type) {
+    if (!nmEditorAvailable) {
+      toast?.showError(t("toast.title"), t("toast.editor-missing"), "alert-circle")
+      return
+    }
     nmEditorProc.command = ["nm-connection-editor", "--create", "--type", type || "vpn"]
     nmEditorProc.running = true
   }
 
   function nmEdit(uuid) {
     if (!uuid) return
+    if (!nmEditorAvailable) {
+      toast?.showError(t("toast.title"), t("toast.editor-missing"), "alert-circle")
+      return
+    }
     nmEditorProc.command = ["nm-connection-editor", "--edit", uuid]
     nmEditorProc.running = true
   }

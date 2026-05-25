@@ -13,7 +13,8 @@
     "section": {
       "mullvad": "Mullvad",
       "other": "Other VPNs",
-      "no-other": "No other VPNs configured."
+      "no-other": "No other VPNs configured.",
+      "editor-hint": "Install nm-connection-editor to add or edit VPNs."
     },
     "status": {
       "connected": "Connected",
@@ -75,6 +76,8 @@
     "vpn-connected": "Connected to {name}",
     "vpn-disconnected": "Disconnected from {name}",
     "vpn-error": "VPN command failed",
+    "editor-missing": "Install nm-connection-editor to add or edit NetworkManager VPNs.",
+    "nmcli-missing": "NetworkManager is not installed.",
     "error-generic": "Mullvad command failed",
     "not-installed": "Mullvad CLI is not installed"
   },

@@ -515,6 +515,8 @@ Item {
                 icon: "plus"
                 outlined: true
                 fontSize: Style.fontSizeXS
+                enabled: main?.nmEditorAvailable ?? false
+                tooltipText: !(main?.nmEditorAvailable ?? false) ? pluginApi?.tr("panel.section.editor-hint") : ""
                 onClicked: main?.nmAdd("vpn")
               }
 
@@ -523,17 +525,48 @@ Item {
                 icon: "plus"
                 outlined: true
                 fontSize: Style.fontSizeXS
+                enabled: main?.nmEditorAvailable ?? false
+                tooltipText: !(main?.nmEditorAvailable ?? false) ? pluginApi?.tr("panel.section.editor-hint") : ""
                 onClicked: main?.nmAdd("wireguard")
               }
             }
 
             NText {
-              visible: nmVpnList.length === 0
+              visible: nmVpnList.length === 0 && (main?.nmCliAvailable ?? false)
               Layout.fillWidth: true
               text: pluginApi?.tr("panel.section.no-other")
               pointSize: Style.fontSizeS
               color: Color.mOnSurfaceVariant
               Layout.topMargin: Style.marginXS
+            }
+
+            // Editor-missing hint card — only when nmcli is around but
+            // nm-connection-editor isn't, so add/edit silently failing makes sense to call out.
+            Rectangle {
+              visible: (main?.nmCliAvailable ?? false) && !(main?.nmEditorAvailable ?? false)
+              Layout.fillWidth: true
+              Layout.preferredHeight: editorHintRow.implicitHeight + Style.marginM
+              radius: Style.radiusS
+              color: Qt.alpha(Color.mOnSurfaceVariant, 0.08)
+              border.width: 1
+              border.color: Qt.alpha(Color.mOnSurfaceVariant, 0.20)
+
+              RowLayout {
+                id: editorHintRow
+                anchors.fill: parent
+                anchors.leftMargin: Style.marginS
+                anchors.rightMargin: Style.marginS
+                spacing: Style.marginS
+
+                NIcon { icon: "info-circle"; pointSize: Style.fontSizeM; color: Color.mOnSurfaceVariant }
+                NText {
+                  Layout.fillWidth: true
+                  text: pluginApi?.tr("panel.section.editor-hint")
+                  pointSize: Style.fontSizeXS
+                  color: Color.mOnSurfaceVariant
+                  wrapMode: Text.Wrap
+                }
+              }
             }
 
             Repeater {
@@ -545,6 +578,7 @@ Item {
                 isConnected: modelData.connected
                 isLoading: modelData.isLoading
                 confirmingDelete: root.pendingDeleteUuid === modelData.uuid
+                canEdit: main?.nmEditorAvailable ?? false
 
                 onConnectClicked: main?.nmConnect(modelData.uuid, modelData.name)
                 onDisconnectClicked: main?.nmDisconnect(modelData.uuid, modelData.name)

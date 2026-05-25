@@ -11,6 +11,7 @@ NBox {
   property bool isConnected: false
   property bool isLoading: false
   property bool confirmingDelete: false
+  property bool canEdit: true
 
   signal connectClicked()
   signal disconnectClicked()
@@ -96,6 +97,7 @@ NBox {
       icon: "edit"
       tooltipText: pluginApi?.tr("actions.edit")
       baseSize: Style.baseWidgetSize * 0.7
+      enabled: root.canEdit
       onClicked: root.editClicked()
     }
 
