@@ -30,6 +30,7 @@
       "showRelay": true,
       "showCountry": true,
       "groupRelaysByCountry": true,
+      "showNetworkManagerVpns": true,
       "preferredProtocol": "wireguard",
       "disableToastNotifications": false
     }

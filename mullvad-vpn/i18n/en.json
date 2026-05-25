@@ -9,7 +9,12 @@
     }
   },
   "panel": {
-    "title": "Mullvad VPN",
+    "title": "VPN",
+    "section": {
+      "mullvad": "Mullvad",
+      "other": "Other VPNs",
+      "no-other": "No other VPNs configured."
+    },
     "status": {
       "connected": "Connected",
       "connecting": "Connecting",
@@ -18,30 +23,43 @@
       "blocked": "Blocked",
       "unknown": "Unknown"
     },
+    "login": {
+      "title": "Log in to Mullvad",
+      "subtitle": "Paste your 16-digit account number — find it in the Mullvad app or at mullvad.net/account.",
+      "placeholder": "1234 5678 9012 3456",
+      "submit": "Log in",
+      "submitting": "Logging in…",
+      "logout": "Log out",
+      "create-account": "Create an account",
+      "invalid": "Account number must be 16 digits.",
+      "logged-in-as": "Logged in"
+    },
     "current-relay": "Current relay",
     "visible-location": "Visible location",
     "ip-address": "Exit IP",
     "no-relay": "No relay selected",
-    "select-relay": "Select a server",
+    "select-relay": "Server",
     "search-placeholder": "Search country or city…",
     "any-location": "Closest available",
     "kill-switch": "Kill switch",
-    "kill-switch-on": "On",
-    "kill-switch-off": "Off",
     "lan-sharing": "Allow LAN access",
     "not-installed-title": "Mullvad CLI not found",
-    "not-installed-body": "Install the Mullvad VPN app and make sure the `mullvad` command is available in your PATH.",
-    "no-account-title": "No Mullvad account",
-    "no-account-body": "Open the Mullvad app and log in with your account number before using this plugin.",
+    "not-installed-body": "Install the Mullvad VPN app to unlock the relay browser and kill switch. Other VPNs below still work via NetworkManager.",
     "open-app": "Open Mullvad app",
-    "install-help": "Installation guide"
+    "install-help": "Installation guide",
+    "add-vpn": "Add VPN",
+    "add-wireguard": "Add WireGuard",
+    "confirm-delete": "Remove this VPN?"
   },
   "actions": {
     "connect": "Connect",
     "disconnect": "Disconnect",
     "reconnect": "Reconnect",
     "refresh": "Refresh",
-    "settings": "Settings"
+    "settings": "Settings",
+    "edit": "Edit",
+    "remove": "Remove",
+    "cancel": "Cancel"
   },
   "toast": {
     "title": "Mullvad VPN",
@@ -51,6 +69,12 @@
     "relay-set": "Relay set to {relay}",
     "kill-switch-on": "Kill switch enabled",
     "kill-switch-off": "Kill switch disabled",
+    "logged-in": "Logged in to Mullvad",
+    "logged-out": "Logged out of Mullvad",
+    "login-failed": "Mullvad login failed",
+    "vpn-connected": "Connected to {name}",
+    "vpn-disconnected": "Disconnected from {name}",
+    "vpn-error": "VPN command failed",
     "error-generic": "Mullvad command failed",
     "not-installed": "Mullvad CLI is not installed"
   },
@@ -66,6 +90,8 @@
     "show-country-desc": "Prefix the relay name with the country flag in the bar widget.",
     "group-relays": "Group servers by country",
     "group-relays-desc": "Collapse the server list into expandable country groups.",
+    "show-network-manager": "Show NetworkManager VPNs",
+    "show-network-manager-desc": "Also list OpenVPN / WireGuard connections from NetworkManager.",
     "preferred-protocol": "Preferred tunnel protocol",
     "preferred-protocol-desc": "Used when applying a tunnel-protocol override.",
     "disable-toasts": "Disable toast notifications",

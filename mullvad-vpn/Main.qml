@@ -17,17 +17,18 @@ Item {
   readonly property bool showRelay: pluginSettings.showRelay ?? defaultSettings.showRelay ?? true
   readonly property bool showCountry: pluginSettings.showCountry ?? defaultSettings.showCountry ?? true
   readonly property bool groupRelaysByCountry: pluginSettings.groupRelaysByCountry ?? defaultSettings.groupRelaysByCountry ?? true
+  readonly property bool showNetworkManagerVpns: pluginSettings.showNetworkManagerVpns ?? defaultSettings.showNetworkManagerVpns ?? true
   readonly property string preferredProtocol: pluginSettings.preferredProtocol ?? defaultSettings.preferredProtocol ?? "wireguard"
   readonly property bool disableToastNotifications: pluginSettings.disableToastNotifications ?? defaultSettings.disableToastNotifications ?? false
 
   readonly property var toast: disableToastNotifications ? null : ToastService
 
-  // Daemon state. Possible status: "connected", "connecting", "disconnecting",
-  // "disconnected", "blocked", "unknown". The "blocked" state is reported when
-  // lockdown mode kicks in while the tunnel is down.
+  // ── Mullvad daemon state ────────────────────────────────────────────────
   property string status: "unknown"
   property bool installed: false
-  property bool accountLoggedIn: true
+  property bool accountLoggedIn: false
+  property string accountNumber: ""
+  property string accountExpiry: ""
   property string relay: ""
   property string relayHostname: ""
   property string country: ""
@@ -38,8 +39,8 @@ Item {
   property bool killSwitch: false
   property bool lanSharing: false
   property bool isRefreshing: false
+  property bool isLoggingIn: false
 
-  // Relays: [{country, code, cities: [{name, code, servers: [{hostname, type}]}]}]
   property var relayTree: []
   property var flatRelays: []
   property bool relaysLoaded: false
@@ -48,7 +49,10 @@ Item {
   readonly property bool isBusy: status === "connecting" || status === "disconnecting"
   readonly property bool isBlocked: status === "blocked"
 
-  signal stateChanged()
+  // ── NetworkManager VPN state ────────────────────────────────────────────
+  property var nmVpnList: []
+  property var _nmPending: ({})
+  property var _nmLines: []
 
   function t(key, data) {
     if (!pluginApi) return key
@@ -70,6 +74,10 @@ Item {
          + String.fromCodePoint(base + c.charCodeAt(1) - 97)
   }
 
+  // ──────────────────────────────────────────────────────────────────────
+  // Mullvad CLI processes
+  // ──────────────────────────────────────────────────────────────────────
+
   Process {
     id: whichProc
     stdout: StdioCollector {}
@@ -82,7 +90,10 @@ Item {
       } else {
         root.isRefreshing = false
         root.status = "unknown"
-        root.stateChanged()
+      }
+      // NetworkManager polls run independently — they don't depend on Mullvad.
+      if (root.showNetworkManagerVpns) {
+        nmListProc.running = true
       }
     }
   }
@@ -92,13 +103,34 @@ Item {
     stdout: StdioCollector {}
     stderr: StdioCollector {}
     onExited: (code) => {
-      var out = String(statusProc.stdout.text || "")
-      var err = String(statusProc.stderr.text || "")
-      root.parseStatus(out, err)
+      root.parseStatus(String(statusProc.stdout.text || ""), String(statusProc.stderr.text || ""))
       root.isRefreshing = false
-      root.stateChanged()
-      if (!root.relaysLoaded && root.installed) {
-        root.fetchRelays()
+      accountProc.command = ["mullvad", "account", "get"]
+      accountProc.running = true
+    }
+  }
+
+  Process {
+    id: accountProc
+    stdout: StdioCollector {}
+    stderr: StdioCollector {}
+    onExited: (code) => {
+      root.parseAccount(String(accountProc.stdout.text || "") + "\n" + String(accountProc.stderr.text || ""), code)
+      if (root.accountLoggedIn && !root.relaysLoaded) {
+        relayListProc.command = ["mullvad", "relay", "list"]
+        relayListProc.running = true
+      }
+    }
+  }
+
+  Process {
+    id: relayListProc
+    stdout: StdioCollector {}
+    stderr: StdioCollector {}
+    onExited: (code) => {
+      if (code === 0) {
+        root.parseRelays(String(relayListProc.stdout.text || ""))
+        root.relaysLoaded = true
       }
     }
   }
@@ -126,30 +158,132 @@ Item {
         var msg = String(actionProc.stderr.text || "").trim() || root.t("toast.error-generic")
         toast?.showError(root.t("toast.title"), msg, "alert-circle")
       }
-      // Status polls catch up quickly after any action.
       refreshSoon.restart()
     }
   }
 
   Process {
-    id: relayListProc
+    id: loginProc
     stdout: StdioCollector {}
     stderr: StdioCollector {}
     onExited: (code) => {
+      root.isLoggingIn = false
       if (code === 0) {
-        root.parseRelays(String(relayListProc.stdout.text || ""))
-        root.relaysLoaded = true
+        toast?.showNotice(root.t("toast.title"), root.t("toast.logged-in"), "shield-check")
+        root.accountLoggedIn = true
+        root.relaysLoaded = false
+        refreshSoon.restart()
+      } else {
+        var err = String(loginProc.stderr.text || "").trim() || root.t("toast.login-failed")
+        toast?.showError(root.t("toast.title"), err, "alert-circle")
       }
     }
   }
 
   Process {
-    id: accountProc
+    id: logoutProc
     stdout: StdioCollector {}
     stderr: StdioCollector {}
     onExited: (code) => {
-      var out = (String(accountProc.stdout.text || "") + String(accountProc.stderr.text || "")).toLowerCase()
-      root.accountLoggedIn = !(out.indexOf("not logged in") !== -1 || out.indexOf("no account") !== -1)
+      if (code === 0) {
+        root.accountLoggedIn = false
+        root.accountNumber = ""
+        root.accountExpiry = ""
+        toast?.showNotice(root.t("toast.title"), root.t("toast.logged-out"), "shield-off")
+      }
+      refreshSoon.restart()
+    }
+  }
+
+  // ──────────────────────────────────────────────────────────────────────
+  // NetworkManager processes — same approach as the network-manager-vpn plugin
+  // ──────────────────────────────────────────────────────────────────────
+
+  Process {
+    id: nmListProc
+    command: ["nmcli", "-t", "-f", "NAME,TYPE,STATE,UUID", "connection", "show"]
+    stdout: SplitParser {
+      onRead: line => {
+        if (line.trim() !== "") root._nmLines.push(line)
+      }
+    }
+    onExited: (code) => {
+      if (code === 0) {
+        var parsed = []
+        var pending = Object.assign({}, root._nmPending)
+        for (var i = 0; i < root._nmLines.length; i++) {
+          var parts = root._nmLines[i].split(":")
+          if (parts.length < 4) continue
+          var type = parts[1]
+          if (type !== "vpn" && type !== "wireguard") continue
+          var uuid = parts[3]
+          if (pending[uuid]) {
+            var wasConnecting = pending[uuid] === "connect"
+            var nowConnected = parts[2] === "activated"
+            if ((wasConnecting && nowConnected) || (!wasConnecting && !nowConnected)) {
+              delete pending[uuid]
+            }
+          }
+          parsed.push({
+            name: parts[0],
+            type: type,
+            connected: parts[2] === "activated",
+            isLoading: !!pending[uuid],
+            uuid: uuid
+          })
+        }
+        root._nmPending = pending
+        root.nmVpnList = parsed
+      }
+      root._nmLines = []
+    }
+  }
+
+  Process {
+    id: nmActionProc
+    property string targetUuid: ""
+    property string targetName: ""
+    property string verb: ""
+    stdout: StdioCollector {}
+    stderr: StdioCollector {}
+    onExited: (code) => {
+      if (code === 0) {
+        var key = verb === "up" ? "toast.vpn-connected" : "toast.vpn-disconnected"
+        toast?.showNotice(root.t("toast.title"), root.t(key, { name: targetName }), verb === "up" ? "shield-check" : "shield-off")
+      } else {
+        root._clearNmPending(targetUuid)
+        var msg = String(nmActionProc.stderr.text || "").trim() || root.t("toast.vpn-error")
+        toast?.showError(root.t("toast.title"), msg, "alert-circle")
+      }
+      nmListProc.running = true
+    }
+  }
+
+  Process {
+    id: nmEditorProc
+    property string mode: "edit"
+    property string uuid: ""
+    property string typeArg: "vpn"
+    stdout: StdioCollector {}
+    stderr: StdioCollector {}
+    onExited: () => {
+      nmListProc.running = true
+    }
+  }
+
+  Process {
+    id: nmDeleteProc
+    property string targetUuid: ""
+    property string targetName: ""
+    stdout: StdioCollector {}
+    stderr: StdioCollector {}
+    onExited: (code) => {
+      if (code === 0) {
+        toast?.showNotice(root.t("toast.title"), root.t("toast.vpn-disconnected", { name: targetName }), "trash-x")
+      } else {
+        toast?.showError(root.t("toast.title"), root.t("toast.vpn-error"), "alert-circle")
+      }
+      nmListProc.running = true
     }
   }
 
@@ -169,6 +303,10 @@ Item {
     onTriggered: refresh()
   }
 
+  // ──────────────────────────────────────────────────────────────────────
+  // Public API
+  // ──────────────────────────────────────────────────────────────────────
+
   function refresh() {
     if (isRefreshing) return
     isRefreshing = true
@@ -176,37 +314,28 @@ Item {
     whichProc.running = true
   }
 
-  function fetchRelays() {
-    relayListProc.command = ["mullvad", "relay", "list"]
-    relayListProc.running = true
-    accountProc.command = ["mullvad", "account", "get"]
-    accountProc.running = true
-  }
-
-  function connect() {
+  function connectMullvad() {
     if (!installed) {
       toast?.showError(t("toast.title"), t("toast.not-installed"), "alert-circle")
       return
     }
     status = "connecting"
-    stateChanged()
     actionProc.label = relayLabel()
     actionProc.toastKey = "connected"
     actionProc.command = ["mullvad", "connect"]
     actionProc.running = true
   }
 
-  function disconnect() {
+  function disconnectMullvad() {
     if (!installed) return
     status = "disconnecting"
-    stateChanged()
     actionProc.label = ""
     actionProc.toastKey = "disconnected"
     actionProc.command = ["mullvad", "disconnect"]
     actionProc.running = true
   }
 
-  function reconnect() {
+  function reconnectMullvad() {
     if (!installed) return
     actionProc.label = relayLabel()
     actionProc.toastKey = "connected"
@@ -226,14 +355,8 @@ Item {
     if (!installed || !countryCode) return
     var cmd = ["mullvad", "relay", "set", "location", countryCode]
     var label = countryCode.toUpperCase()
-    if (cityCode) {
-      cmd.push(cityCode)
-      label = cityCode + ", " + countryCode.toUpperCase()
-    }
-    if (hostname) {
-      cmd.push(hostname)
-      label = hostname
-    }
+    if (cityCode) { cmd.push(cityCode); label = cityCode + ", " + countryCode.toUpperCase() }
+    if (hostname) { cmd.push(hostname); label = hostname }
     actionProc.label = label
     actionProc.toastKey = "relay"
     actionProc.command = cmd
@@ -256,14 +379,90 @@ Item {
     actionProc.running = true
   }
 
-  // ── parsers ──────────────────────────────────────────────────────────────
+  function loginMullvad(accountNumber) {
+    if (!installed) {
+      toast?.showError(t("toast.title"), t("toast.not-installed"), "alert-circle")
+      return
+    }
+    var digits = (accountNumber || "").replace(/\s+/g, "")
+    if (digits.length !== 16) {
+      toast?.showError(t("toast.title"), t("panel.login.invalid"), "alert-circle")
+      return
+    }
+    isLoggingIn = true
+    loginProc.command = ["mullvad", "account", "login", digits]
+    loginProc.running = true
+  }
+
+  function logoutMullvad() {
+    if (!installed) return
+    logoutProc.command = ["mullvad", "account", "logout"]
+    logoutProc.running = true
+  }
+
+  // ── NetworkManager actions (compatible with the network-manager-vpn plugin)
+
+  function _markNmPending(uuid, verb) {
+    var p = Object.assign({}, _nmPending)
+    p[uuid] = verb
+    _nmPending = p
+    nmVpnList = nmVpnList.map(v => v.uuid === uuid ? Object.assign({}, v, { isLoading: true }) : v)
+  }
+
+  function _clearNmPending(uuid) {
+    if (!uuid) return
+    var p = Object.assign({}, _nmPending)
+    delete p[uuid]
+    _nmPending = p
+    nmVpnList = nmVpnList.map(v => v.uuid === uuid ? Object.assign({}, v, { isLoading: false }) : v)
+  }
+
+  function nmConnect(uuid, name) {
+    if (!uuid) return
+    _markNmPending(uuid, "connect")
+    nmActionProc.targetUuid = uuid
+    nmActionProc.targetName = name || uuid
+    nmActionProc.verb = "up"
+    nmActionProc.command = ["nmcli", "connection", "up", "uuid", uuid]
+    nmActionProc.running = true
+  }
+
+  function nmDisconnect(uuid, name) {
+    if (!uuid) return
+    _markNmPending(uuid, "disconnect")
+    nmActionProc.targetUuid = uuid
+    nmActionProc.targetName = name || uuid
+    nmActionProc.verb = "down"
+    nmActionProc.command = ["nmcli", "connection", "down", "uuid", uuid]
+    nmActionProc.running = true
+  }
+
+  function nmAdd(type) {
+    nmEditorProc.command = ["nm-connection-editor", "--create", "--type", type || "vpn"]
+    nmEditorProc.running = true
+  }
+
+  function nmEdit(uuid) {
+    if (!uuid) return
+    nmEditorProc.command = ["nm-connection-editor", "--edit", uuid]
+    nmEditorProc.running = true
+  }
+
+  function nmRemove(uuid, name) {
+    if (!uuid) return
+    nmDeleteProc.targetUuid = uuid
+    nmDeleteProc.targetName = name || uuid
+    nmDeleteProc.command = ["nmcli", "connection", "delete", "uuid", uuid]
+    nmDeleteProc.running = true
+  }
+
+  // ──────────────────────────────────────────────────────────────────────
+  // Parsers
+  // ──────────────────────────────────────────────────────────────────────
 
   function parseStatus(stdout, stderr) {
     var text = (stdout + "\n" + stderr).trim()
-    if (text.length === 0) {
-      status = "unknown"
-      return
-    }
+    if (text.length === 0) { status = "unknown"; return }
 
     var lower = text.toLowerCase()
     if (lower.indexOf("connecting") === 0) status = "connecting"
@@ -273,80 +472,72 @@ Item {
     else if (lower.indexOf("disconnected") === 0) status = "disconnected"
     else status = "unknown"
 
-    relay = ""
-    relayHostname = ""
-    country = ""
-    countryCode = ""
-    city = ""
-    visibleIp = ""
-    tunnelProtocol = ""
-    killSwitch = false
-    lanSharing = false
+    relay = ""; relayHostname = ""; country = ""; countryCode = ""
+    city = ""; visibleIp = ""; tunnelProtocol = ""
+    killSwitch = false; lanSharing = false
 
     var lines = text.split("\n")
     for (var i = 0; i < lines.length; i++) {
       var line = lines[i].trim()
       if (line.length === 0) continue
 
-      // "Relay: se-got-wg-101" or "WireGuard relay: ..."
       var relayMatch = line.match(/^(?:WireGuard\s+)?(?:OpenVPN\s+)?relay:\s*(.+)$/i)
-      if (relayMatch) {
-        relayHostname = relayMatch[1].trim()
-        relay = relayHostname
-        continue
-      }
+      if (relayMatch) { relayHostname = relayMatch[1].trim(); relay = relayHostname; continue }
 
-      // "Tunnel protocol: WireGuard"
       var proto = line.match(/^tunnel protocol:\s*(.+)$/i)
       if (proto) { tunnelProtocol = proto[1].trim(); continue }
 
-      // "Visible location: Gothenburg, Sweden" or longer variations
       var loc = line.match(/^visible location:\s*(.+)$/i)
       if (loc) {
-        var bits = loc[1].split(",").map(function (s) { return s.trim() })
-        if (bits.length >= 2) {
-          city = bits[0]
-          country = bits[bits.length - 1]
-        } else {
-          country = bits[0]
-        }
+        var bits = loc[1].split(",").map(s => s.trim())
+        if (bits.length >= 2) { city = bits[0]; country = bits[bits.length - 1] }
+        else { country = bits[0] }
         continue
       }
 
-      // "Your connection appears to be from: 1.2.3.4"
       var ip = line.match(/(?:your connection|public ip|visible ip).*?:\s*([0-9a-f:.]+)/i)
       if (ip) { visibleIp = ip[1]; continue }
 
-      // Country code in parens at end of relay line: "se-got-wg-101 (Gothenburg, Sweden)"
       var hostCountry = line.match(/\(([^,]+),\s*([^)]+)\)$/)
       if (hostCountry && !city) {
         city = hostCountry[1].trim()
         country = hostCountry[2].trim()
       }
 
-      if (/^lockdown mode:\s*on/i.test(line) || /^block when disconnected:\s*on/i.test(line)) {
-        killSwitch = true
-      }
-      if (/^local network sharing:\s*allow/i.test(line) || /^lan sharing:\s*allow/i.test(line)) {
-        lanSharing = true
-      }
+      if (/^lockdown mode:\s*on/i.test(line) || /^block when disconnected:\s*on/i.test(line)) killSwitch = true
+      if (/^local network sharing:\s*allow/i.test(line) || /^lan sharing:\s*allow/i.test(line)) lanSharing = true
     }
 
-    // Hostnames follow the convention "<country>-<city>-<proto>-<n>".
     if (relayHostname && !countryCode) {
       var parts = relayHostname.split("-")
-      if (parts.length >= 2) {
-        countryCode = parts[0]
-      }
+      if (parts.length >= 2) countryCode = parts[0]
+    }
+  }
+
+  function parseAccount(text, exitCode) {
+    var lower = text.toLowerCase()
+    if (exitCode !== 0 || lower.indexOf("not logged in") !== -1 || lower.indexOf("no account") !== -1) {
+      accountLoggedIn = false
+      accountNumber = ""
+      accountExpiry = ""
+      return
+    }
+    accountLoggedIn = true
+    var lines = text.split("\n")
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].trim()
+      var num = line.match(/(?:mullvad\s+)?account(?:\s+number)?:\s*([0-9 ]+)/i)
+      if (num) { accountNumber = num[1].replace(/\s+/g, ""); continue }
+      var exp = line.match(/expires(?:\s+at)?:\s*(.+)$/i)
+      if (exp) accountExpiry = exp[1].trim()
     }
   }
 
   function parseRelays(text) {
-    // `mullvad relay list` produces a 3-level indented tree:
+    // `mullvad relay list` is a 3-level indented tree:
     //   Country (cc)
     //     City (cty)
     //       hostname (ip) - protocol, hosted by ...
-    // Indentation uses either tabs or spaces, so we classify by depth.
     var lines = text.split("\n")
     var tree = []
     var flat = []
@@ -363,40 +554,30 @@ Item {
       var depth = leading === 0 ? 0 : (leading <= 4 ? 1 : 2)
 
       if (depth === 0) {
-        var countryMatch = trimmed.match(/^(.+)\s+\(([a-z]{2,3})\)$/i)
-        if (countryMatch) {
-          currentCountry = {
-            name: countryMatch[1].trim(),
-            code: countryMatch[2].trim().toLowerCase(),
-            cities: []
-          }
+        var m = trimmed.match(/^(.+)\s+\(([a-z]{2,3})\)$/i)
+        if (m) {
+          currentCountry = { name: m[1].trim(), code: m[2].trim().toLowerCase(), cities: [] }
           tree.push(currentCountry)
           currentCity = null
         }
         continue
       }
-
       if (depth === 1 && currentCountry) {
-        var cityMatch = trimmed.match(/^(.+?)\s+\(([a-z0-9]{2,5})\)$/i)
-        if (cityMatch) {
-          currentCity = {
-            name: cityMatch[1].trim(),
-            code: cityMatch[2].trim().toLowerCase(),
-            servers: []
-          }
+        var c = trimmed.match(/^(.+?)\s+\(([a-z0-9]{2,5})\)$/i)
+        if (c) {
+          currentCity = { name: c[1].trim(), code: c[2].trim().toLowerCase(), servers: [] }
           currentCountry.cities.push(currentCity)
         }
         continue
       }
-
       if (depth === 2 && currentCountry && currentCity) {
-        var serverMatch = trimmed.match(/^([a-z0-9-]+)\s*\(/i)
-        if (serverMatch) {
+        var s = trimmed.match(/^([a-z0-9-]+)\s*\(/i)
+        if (s) {
           var protoType = /wireguard|wg/i.test(trimmed) ? "wireguard"
                         : /openvpn|ovpn/i.test(trimmed) ? "openvpn"
                         : "unknown"
           var server = {
-            hostname: serverMatch[1],
+            hostname: s[1],
             type: protoType,
             country: currentCountry.code,
             city: currentCity.code,
@@ -413,35 +594,33 @@ Item {
     flatRelays = flat
   }
 
-  Component.onCompleted: {
-    Logger.i("MullvadVPN", "Plugin started")
-  }
+  Component.onCompleted: Logger.i("MullvadVPN", "Plugin started")
 
   IpcHandler {
     target: "plugin:mullvad"
 
     function toggle() {
-      if (root.isConnected) root.disconnect()
-      else root.connect()
+      if (root.isConnected) root.disconnectMullvad()
+      else root.connectMullvad()
     }
 
     function getStatus() {
       return {
         installed: root.installed,
+        loggedIn: root.accountLoggedIn,
         status: root.status,
         relay: root.relayHostname,
         country: root.country,
         ip: root.visibleIp,
-        killSwitch: root.killSwitch
+        killSwitch: root.killSwitch,
+        nmVpns: root.nmVpnList.length
       }
     }
 
-    function refresh() {
-      root.refresh()
-    }
-
-    function reconnect() {
-      root.reconnect()
+    function refresh() { root.refresh() }
+    function reconnect() { root.reconnectMullvad() }
+    function togglePanel() {
+      if (pluginApi) pluginApi.withCurrentScreen(s => pluginApi.togglePanel(s))
     }
   }
 }

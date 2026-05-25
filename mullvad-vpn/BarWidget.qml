@@ -108,10 +108,10 @@ Item {
       PanelService.closeContextMenu(screen)
 
       if (action === "toggle") {
-        if (root.connected) main?.disconnect()
-        else main?.connect()
+        if (root.connected) main?.disconnectMullvad()
+        else main?.connectMullvad()
       } else if (action === "reconnect") {
-        main?.reconnect()
+        main?.reconnectMullvad()
       } else if (action === "refresh") {
         main?.refresh()
       } else if (action === "settings") {

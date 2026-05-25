@@ -72,8 +72,8 @@ Rectangle {
       enabled: root.installed && !root.busy
       baseSize: Style.baseWidgetSize * 0.8
       onClicked: {
-        if (root.connected) main?.disconnect()
-        else main?.connect()
+        if (root.connected) main?.disconnectMullvad()
+        else main?.connectMullvad()
       }
     }
   }

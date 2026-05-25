@@ -24,67 +24,73 @@ Item {
                                        : connected || connecting ? litColor
                                        : dimColor
 
-  readonly property real baseOpacity: blocked ? 1.0
-                                     : connected ? 1.0
-                                     : hovered ? 0.85
-                                     : 0.5
+  // Drives the breathing animation only while connecting; otherwise the
+  // `opacity` binding below takes over and `Behavior` smooths the transition.
+  property real pulseOpacity: 1.0
 
-  // Pulse ring beneath the icon — only visible when actively connecting,
-  // so we don't pay for the offscreen blur unless we need to.
+  SequentialAnimation on pulseOpacity {
+    running: root.connecting && !root.connected
+    loops: Animation.Infinite
+    NumberAnimation { from: 0.55; to: 1.0; duration: 750; easing.type: Easing.InOutSine }
+    NumberAnimation { from: 1.0; to: 0.55; duration: 750; easing.type: Easing.InOutSine }
+  }
+
+  // Expanding ring behind the icon during connection negotiation.
   Rectangle {
     id: pulseRing
     anchors.centerIn: parent
-    width: iconSize * 1.05
-    height: iconSize * 1.05
+    width: iconSize
+    height: iconSize
     radius: width / 2
     color: "transparent"
-    border.width: Math.max(1, iconSize * 0.06)
+    border.width: Math.max(1.5, iconSize * 0.07)
     border.color: root.litColor
     opacity: 0
-    visible: opacity > 0
-    scale: 1.0
+    visible: opacity > 0.02
+    transformOrigin: Item.Center
 
-    SequentialAnimation on opacity {
-      running: root.connecting
+    SequentialAnimation {
+      running: root.connecting && !root.connected
       loops: Animation.Infinite
-      alwaysRunToEnd: false
-      NumberAnimation { from: 0.55; to: 0.0; duration: 900; easing.type: Easing.OutCubic }
-      PauseAnimation { duration: 80 }
-    }
-
-    SequentialAnimation on scale {
-      running: root.connecting
-      loops: Animation.Infinite
-      alwaysRunToEnd: false
-      NumberAnimation { from: 0.85; to: 1.35; duration: 900; easing.type: Easing.OutCubic }
+      ParallelAnimation {
+        NumberAnimation { target: pulseRing; property: "opacity"; from: 0.55; to: 0; duration: 1100; easing.type: Easing.OutCubic }
+        NumberAnimation { target: pulseRing; property: "scale"; from: 0.6; to: 1.5; duration: 1100; easing.type: Easing.OutCubic }
+      }
     }
   }
 
-  // Soft glow behind the icon when the tunnel is up.
-  MultiEffect {
+  // Soft halo around the icon while the tunnel is up.
+  Loader {
     anchors.fill: iconImage
-    source: iconImage
-    visible: root.connected
-    blurEnabled: true
-    blurMax: 32
-    blur: 1.0
-    brightness: 0.2
-    saturation: -1
-    colorization: 1.0
-    colorizationColor: root.litColor
-    opacity: 0.55
-    scale: 1.18
+    active: root.connected
+    sourceComponent: MultiEffect {
+      source: iconImage
+      blurEnabled: true
+      blurMax: 24
+      blur: 1.0
+      saturation: -1
+      colorization: 1.0
+      colorizationColor: root.litColor
+      opacity: 0.55
+      scale: 1.18
+    }
   }
 
   Image {
     id: iconImage
     anchors.fill: parent
+    anchors.margins: Math.max(1, iconSize * 0.08)
     source: Qt.resolvedUrl("icons/mullvad.svg")
     fillMode: Image.PreserveAspectFit
     smooth: true
     mipmap: true
-    opacity: root.baseOpacity
-    scale: root.connected ? 1.0 : (root.connecting ? 1.0 : 0.96)
+
+    opacity: root.connecting && !root.connected ? root.pulseOpacity
+           : root.connected ? 1.0
+           : root.hovered ? 0.95
+           : 0.72
+
+    scale: (root.connected || root.connecting) ? 1.0 : 0.94
 
     layer.enabled: true
     layer.effect: MultiEffect {
@@ -93,29 +99,11 @@ Item {
     }
 
     Behavior on opacity {
+      enabled: !(root.connecting && !root.connected)
       NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
     }
     Behavior on scale {
       NumberAnimation { duration: 220; easing.type: Easing.OutBack }
     }
-
-    // Soft breathing while connecting — keeps the icon alive without being noisy.
-    SequentialAnimation on opacity {
-      running: root.connecting && !root.connected
-      loops: Animation.Infinite
-      NumberAnimation { from: 0.55; to: 1.0; duration: 700; easing.type: Easing.InOutSine }
-      NumberAnimation { from: 1.0; to: 0.55; duration: 700; easing.type: Easing.InOutSine }
-    }
-  }
-
-  // Diagonal slash overlay for the blocked state.
-  Rectangle {
-    visible: root.blocked
-    anchors.centerIn: parent
-    width: iconSize * 1.2
-    height: Math.max(2, iconSize * 0.12)
-    radius: height / 2
-    color: root.errorColor
-    rotation: -40
   }
 }

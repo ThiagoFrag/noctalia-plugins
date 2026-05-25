@@ -1,10 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <circle cx="256" cy="256" r="232" fill="currentColor" opacity="0.14"/>
-  <circle cx="256" cy="256" r="232" fill="none" stroke="currentColor" stroke-width="22" opacity="0.55"/>
-  <path d="M104 358 L176 154 L256 296 L336 154 L408 358"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="44"
-        stroke-linecap="round"
-        stroke-linejoin="round"/>
+  <path d="M40 432 L168 80 L256 304 L344 80 L472 432 L416 432 L344 240 L284 408 L228 408 L168 240 L96 432 Z"
+        fill="currentColor"/>
 </svg>

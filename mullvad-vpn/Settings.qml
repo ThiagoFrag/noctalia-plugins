@@ -14,6 +14,7 @@ ColumnLayout {
   property bool editShowRelay: pluginSettings.showRelay ?? true
   property bool editShowCountry: pluginSettings.showCountry ?? true
   property bool editGroupRelays: pluginSettings.groupRelaysByCountry ?? true
+  property bool editShowNm: pluginSettings.showNetworkManagerVpns ?? true
   property string editPreferredProtocol: pluginSettings.preferredProtocol ?? "wireguard"
   property bool editDisableToasts: pluginSettings.disableToastNotifications ?? false
 
@@ -29,6 +30,7 @@ ColumnLayout {
     pluginApi.pluginSettings.showRelay = editShowRelay
     pluginApi.pluginSettings.showCountry = editShowCountry
     pluginApi.pluginSettings.groupRelaysByCountry = editGroupRelays
+    pluginApi.pluginSettings.showNetworkManagerVpns = editShowNm
     pluginApi.pluginSettings.preferredProtocol = editPreferredProtocol
     pluginApi.pluginSettings.disableToastNotifications = editDisableToasts
     pluginApi.saveSettings()
@@ -76,6 +78,14 @@ ColumnLayout {
     description: pluginApi?.tr("settings.group-relays-desc")
     checked: root.editGroupRelays
     onToggled: checked => root.editGroupRelays = checked
+  }
+
+  NToggle {
+    Layout.fillWidth: true
+    label: pluginApi?.tr("settings.show-network-manager")
+    description: pluginApi?.tr("settings.show-network-manager-desc")
+    checked: root.editShowNm
+    onToggled: checked => root.editShowNm = checked
   }
 
   NComboBox {
