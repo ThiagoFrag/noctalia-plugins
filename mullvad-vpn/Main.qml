@@ -605,11 +605,21 @@ Item {
       var trimmed = raw.trim()
       if (trimmed.length === 0) continue
 
-      var leading = raw.length - raw.replace(/^[\t ]+/, "").length
-      var depth = leading === 0 ? 0 : (leading <= 4 ? 1 : 2)
+      // The CLI indents with TABs (1 per level); older versions used 2 spaces.
+      // Count tabs first; fall back to spaces / 2 so both layouts work.
+      var tabs = raw.match(/^\t+/)
+      var depth
+      if (tabs) {
+        depth = tabs[0].length
+      } else {
+        var spaces = raw.match(/^( +)/)
+        depth = spaces ? Math.floor(spaces[1].length / 2) : 0
+      }
+      if (depth > 2) depth = 2
 
       if (depth === 0) {
-        var m = trimmed.match(/^(.+)\s+\(([a-z]{2,3})\)$/i)
+        // Country: "Albania (al)" — no trailing data on modern CLI but tolerate.
+        var m = trimmed.match(/^(.+?)\s+\(([a-z]{2,3})\)(?:\s|$)/i)
         if (m) {
           currentCountry = { name: m[1].trim(), code: m[2].trim().toLowerCase(), cities: [] }
           tree.push(currentCountry)
@@ -618,7 +628,8 @@ Item {
         continue
       }
       if (depth === 1 && currentCountry) {
-        var c = trimmed.match(/^(.+?)\s+\(([a-z0-9]{2,5})\)$/i)
+        // City: "Tirana (tia) @ 41.32°N, 19.81°W" — coordinates come after `)`.
+        var c = trimmed.match(/^(.+?)\s+\(([a-z0-9]{2,5})\)(?:\s|$)/i)
         if (c) {
           currentCity = { name: c[1].trim(), code: c[2].trim().toLowerCase(), servers: [] }
           currentCountry.cities.push(currentCity)
