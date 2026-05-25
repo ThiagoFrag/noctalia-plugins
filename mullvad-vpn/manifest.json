@@ -1,0 +1,37 @@
+{
+  "id": "mullvad-vpn",
+  "name": "Mullvad VPN",
+  "version": "1.0.0",
+  "minNoctaliaVersion": "4.0.0",
+  "author": "homosapeco",
+  "license": "MIT",
+  "repository": "https://github.com/noctalia-dev/noctalia-plugins",
+  "description": "Control the Mullvad VPN daemon: connect, disconnect, switch relays, kill-switch.",
+  "tags": [
+    "Bar",
+    "Network",
+    "Panel",
+    "Privacy"
+  ],
+  "entryPoints": {
+    "main": "Main.qml",
+    "barWidget": "BarWidget.qml",
+    "controlCenterWidget": "ControlCenterWidget.qml",
+    "panel": "Panel.qml",
+    "settings": "Settings.qml"
+  },
+  "dependencies": {
+    "plugins": []
+  },
+  "metadata": {
+    "defaultSettings": {
+      "refreshInterval": 4000,
+      "compactMode": false,
+      "showRelay": true,
+      "showCountry": true,
+      "groupRelaysByCountry": true,
+      "preferredProtocol": "wireguard",
+      "disableToastNotifications": false
+    }
+  }
+}

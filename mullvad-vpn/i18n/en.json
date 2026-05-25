@@ -1,0 +1,79 @@
+{
+  "bar": {
+    "tooltip": {
+      "connected": "Mullvad — connected to {relay}",
+      "connecting": "Mullvad — connecting…",
+      "disconnected": "Mullvad — disconnected",
+      "blocked": "Mullvad — traffic blocked",
+      "not-installed": "Mullvad CLI not found in PATH"
+    }
+  },
+  "panel": {
+    "title": "Mullvad VPN",
+    "status": {
+      "connected": "Connected",
+      "connecting": "Connecting",
+      "disconnected": "Disconnected",
+      "disconnecting": "Disconnecting",
+      "blocked": "Blocked",
+      "unknown": "Unknown"
+    },
+    "current-relay": "Current relay",
+    "visible-location": "Visible location",
+    "ip-address": "Exit IP",
+    "no-relay": "No relay selected",
+    "select-relay": "Select a server",
+    "search-placeholder": "Search country or city…",
+    "any-location": "Closest available",
+    "kill-switch": "Kill switch",
+    "kill-switch-on": "On",
+    "kill-switch-off": "Off",
+    "lan-sharing": "Allow LAN access",
+    "not-installed-title": "Mullvad CLI not found",
+    "not-installed-body": "Install the Mullvad VPN app and make sure the `mullvad` command is available in your PATH.",
+    "no-account-title": "No Mullvad account",
+    "no-account-body": "Open the Mullvad app and log in with your account number before using this plugin.",
+    "open-app": "Open Mullvad app",
+    "install-help": "Installation guide"
+  },
+  "actions": {
+    "connect": "Connect",
+    "disconnect": "Disconnect",
+    "reconnect": "Reconnect",
+    "refresh": "Refresh",
+    "settings": "Settings"
+  },
+  "toast": {
+    "title": "Mullvad VPN",
+    "connected": "Connected — {relay}",
+    "disconnected": "Disconnected",
+    "reconnecting": "Reconnecting…",
+    "relay-set": "Relay set to {relay}",
+    "kill-switch-on": "Kill switch enabled",
+    "kill-switch-off": "Kill switch disabled",
+    "error-generic": "Mullvad command failed",
+    "not-installed": "Mullvad CLI is not installed"
+  },
+  "settings": {
+    "title": "Mullvad VPN settings",
+    "refresh-interval": "Refresh interval",
+    "refresh-interval-desc": "How often to poll the Mullvad daemon (1000–30000 ms).",
+    "compact-mode": "Compact mode",
+    "compact-mode-desc": "Show only the shield icon in the bar.",
+    "show-relay": "Show relay name",
+    "show-relay-desc": "Display the active relay code in the bar widget.",
+    "show-country": "Show country flag emoji",
+    "show-country-desc": "Prefix the relay name with the country flag in the bar widget.",
+    "group-relays": "Group servers by country",
+    "group-relays-desc": "Collapse the server list into expandable country groups.",
+    "preferred-protocol": "Preferred tunnel protocol",
+    "preferred-protocol-desc": "Used when applying a tunnel-protocol override.",
+    "disable-toasts": "Disable toast notifications",
+    "disable-toasts-desc": "Suppress connect/disconnect popups."
+  },
+  "protocol": {
+    "wireguard": "WireGuard",
+    "openvpn": "OpenVPN",
+    "any": "Any"
+  }
+}
