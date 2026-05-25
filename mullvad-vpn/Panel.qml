@@ -131,47 +131,91 @@ Item {
           }
         }
 
-        // ── CLI not installed hint ────────────────────────────────────────
+        // ── Setup checklist ───────────────────────────────────────────────
+        // Shows up whenever something is missing so the user knows exactly
+        // what to install and can copy the commands directly.
         NBox {
+          id: setupBox
+          readonly property bool everythingReady: main
+            && main.installed
+            && main.daemonRunning
+            && main.nmCliAvailable
+            && main.nmEditorAvailable
+
           Layout.fillWidth: true
-          Layout.preferredHeight: Math.round(notInstalledColumn.implicitHeight + Style.marginL * 2)
-          visible: main && !main.installed
+          Layout.preferredHeight: Math.round(setupColumn.implicitHeight + Style.marginL * 2)
+          visible: main && !everythingReady
 
           ColumnLayout {
-            id: notInstalledColumn
+            id: setupColumn
             anchors.fill: parent
             anchors.margins: Style.marginL
             spacing: Style.marginM
 
             RowLayout {
-              Layout.fillWidth: true
-              spacing: Style.marginM
+              spacing: Style.marginS
 
-              NIcon {
-                icon: "download"
-                pointSize: Style.fontSizeXXL
-                color: Color.mOnSurfaceVariant
-              }
-
+              NIcon { icon: "tool"; pointSize: Style.fontSizeL; color: Color.mPrimary }
               ColumnLayout {
                 Layout.fillWidth: true
-                spacing: 2
+                spacing: 0
 
                 NText {
-                  text: pluginApi?.tr("panel.not-installed-title")
+                  text: pluginApi?.tr("panel.setup.title")
                   pointSize: Style.fontSizeM
-                  font.weight: Style.fontWeightMedium
+                  font.weight: Style.fontWeightBold
                   color: Color.mOnSurface
                 }
 
                 NText {
                   Layout.fillWidth: true
-                  text: pluginApi?.tr("panel.not-installed-body")
-                  pointSize: Style.fontSizeS
+                  text: pluginApi?.tr("panel.setup.subtitle")
+                  pointSize: Style.fontSizeXS
                   color: Color.mOnSurfaceVariant
                   wrapMode: Text.Wrap
                 }
               }
+            }
+
+            SetupRow {
+              title: pluginApi?.tr("panel.setup.mullvad-cli")
+              description: pluginApi?.tr("panel.setup.mullvad-cli-desc")
+              ok: main?.installed ?? false
+              okLabel: pluginApi?.tr("panel.setup.installed")
+              missingLabel: pluginApi?.tr("panel.setup.missing")
+              command: "yay -S mullvad-vpn-bin"
+              onCopyClicked: main?.copyToClipboard(command)
+            }
+
+            SetupRow {
+              title: pluginApi?.tr("panel.setup.mullvad-daemon")
+              description: pluginApi?.tr("panel.setup.mullvad-daemon-desc")
+              ok: main?.daemonRunning ?? false
+              okLabel: pluginApi?.tr("panel.setup.running")
+              missingLabel: pluginApi?.tr("panel.setup.stopped")
+              command: "sudo systemctl enable --now mullvad-daemon"
+              visible: main?.installed ?? false
+              onCopyClicked: main?.copyToClipboard(command)
+            }
+
+            SetupRow {
+              title: pluginApi?.tr("panel.setup.nmcli")
+              description: pluginApi?.tr("panel.setup.nmcli-desc")
+              ok: main?.nmCliAvailable ?? false
+              okLabel: pluginApi?.tr("panel.setup.installed")
+              missingLabel: pluginApi?.tr("panel.setup.missing")
+              command: "sudo pacman -S networkmanager && sudo systemctl enable --now NetworkManager"
+              onCopyClicked: main?.copyToClipboard(command)
+            }
+
+            SetupRow {
+              title: pluginApi?.tr("panel.setup.nm-editor")
+              description: pluginApi?.tr("panel.setup.nm-editor-desc")
+              ok: main?.nmEditorAvailable ?? false
+              okLabel: pluginApi?.tr("panel.setup.installed")
+              missingLabel: pluginApi?.tr("panel.setup.missing")
+              command: "sudo pacman -S nm-connection-editor"
+              onCopyClicked: main?.copyToClipboard(command)
             }
 
             NButton {
@@ -179,7 +223,8 @@ Item {
               text: pluginApi?.tr("panel.install-help")
               icon: "external-link"
               outlined: true
-              fontSize: Style.fontSizeS
+              fontSize: Style.fontSizeXS
+              visible: !(main?.installed ?? false)
               onClicked: Qt.openUrlExternally("https://mullvad.net/help/install-mullvad-app-linux")
             }
           }

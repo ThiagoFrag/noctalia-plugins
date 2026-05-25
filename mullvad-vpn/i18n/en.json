@@ -16,6 +16,25 @@
       "no-other": "No other VPNs configured.",
       "editor-hint": "Install nm-connection-editor to add or edit VPNs."
     },
+    "setup": {
+      "title": "Setup",
+      "subtitle": "Install what's missing to use this plugin at full strength. Click Copy and paste in a terminal.",
+      "ok": "All set",
+      "all-good": "Everything is installed and ready.",
+      "mullvad-cli": "Mullvad CLI",
+      "mullvad-cli-desc": "Required to control Mullvad, log in, switch relays.",
+      "mullvad-daemon": "Mullvad daemon",
+      "mullvad-daemon-desc": "Start and enable the systemd service.",
+      "nmcli": "NetworkManager",
+      "nmcli-desc": "Lists OpenVPN / WireGuard VPNs in the Other VPNs section.",
+      "nm-editor": "nm-connection-editor",
+      "nm-editor-desc": "GUI used to add and edit VPN profiles.",
+      "copy": "Copy",
+      "installed": "Installed",
+      "missing": "Missing",
+      "running": "Running",
+      "stopped": "Stopped"
+    },
     "status": {
       "connected": "Connected",
       "connecting": "Connecting",
@@ -70,6 +89,7 @@
     "relay-set": "Relay set to {relay}",
     "kill-switch-on": "Kill switch enabled",
     "kill-switch-off": "Kill switch disabled",
+    "copied": "Copied: {text}",
     "logged-in": "Logged in to Mullvad",
     "logged-out": "Logged out of Mullvad",
     "login-failed": "Mullvad login failed",

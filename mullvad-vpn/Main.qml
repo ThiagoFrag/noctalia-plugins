@@ -26,6 +26,7 @@ Item {
   // ── Mullvad daemon state ────────────────────────────────────────────────
   property string status: "unknown"
   property bool installed: false
+  property bool daemonRunning: false
   property bool accountLoggedIn: false
   property string accountNumber: ""
   property string accountExpiry: ""
@@ -66,6 +67,13 @@ Item {
     if (city && countryCode) return city + ", " + countryCode.toUpperCase()
     if (country) return country
     return ""
+  }
+
+  function copyToClipboard(text) {
+    // wl-copy works on Hyprland / Niri / Sway / Labwc; an xclip fallback covers X11 sessions.
+    var safe = String(text).replace(/'/g, "'\\''")
+    Quickshell.execDetached(["sh", "-c", "printf %s '" + safe + "' | wl-copy 2>/dev/null || printf %s '" + safe + "' | xclip -selection clipboard 2>/dev/null"])
+    toast?.showNotice(t("toast.title"), t("toast.copied", { text: text }), "clipboard")
   }
 
   function flagEmoji(code) {
@@ -496,15 +504,28 @@ Item {
 
   function parseStatus(stdout, stderr) {
     var text = (stdout + "\n" + stderr).trim()
-    if (text.length === 0) { status = "unknown"; return }
+    if (text.length === 0) {
+      status = "unknown"
+      daemonRunning = false
+      return
+    }
 
     var lower = text.toLowerCase()
+    // The CLI returns these phrases when the systemd unit isn't running yet.
+    if (lower.indexOf("daemon is down") !== -1 || lower.indexOf("could not connect") !== -1) {
+      status = "unknown"
+      daemonRunning = false
+      return
+    }
+
     if (lower.indexOf("connecting") === 0) status = "connecting"
     else if (lower.indexOf("disconnecting") === 0) status = "disconnecting"
     else if (lower.indexOf("connected") === 0) status = "connected"
     else if (lower.indexOf("blocked") === 0) status = "blocked"
     else if (lower.indexOf("disconnected") === 0) status = "disconnected"
     else status = "unknown"
+
+    daemonRunning = status !== "unknown"
 
     relay = ""; relayHostname = ""; country = ""; countryCode = ""
     city = ""; visibleIp = ""; tunnelProtocol = ""
