@@ -24,7 +24,8 @@
   },
   "metadata": {
     "defaultSettings": {
-      "mainDeviceId": ""
+      "mainDeviceId": "",
+      "airplayName": "Noctalia AirPlay"
     }
   }
 }

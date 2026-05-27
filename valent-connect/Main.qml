@@ -8,14 +8,90 @@ Item {
 
   property var pluginApi: null
 
-  // ── Public state (accessed by other entry points via pluginApi.mainInstance) ──
   property bool daemonAvailable: false
-  property var  devices:         []     // sorted array of device objects
+  property var  devices:         []
   property var  mainDevice:      null
   property string mainDeviceId:  ""
   property bool   isRefreshing:  false
 
-  // ── Internal ────────────────────────────────────────────────────────────────
+  // ── AirPlay ──────────────────────────────────────────────────────────────
+  // Wraps uxplay (AirPlay 2 receiver) so the iPhone can mirror to this host.
+  // The wrapper script handles AMD RDNA4 GStreamer quirks; this block just
+  // tracks lifecycle state and surfaces it to the UI.
+
+  property bool   airplayAvailable: false
+  property bool   airplayRunning:   false
+  property bool   airplayConnected: false
+  property string airplayError:     ""
+  property string airplayName:      pluginApi?.pluginSettings?.airplayName ?? "Noctalia AirPlay"
+
+  readonly property string _scriptPath: Qt.resolvedUrl("uxplay-start.sh").toString().replace(/^file:\/\//, "")
+
+  function toggleAirplay() {
+    if (!airplayAvailable) return
+    if (airplayRunning) {
+      _airplayProc.running = false
+    } else {
+      airplayError = ""
+      _airplayProc.running = true
+    }
+  }
+
+  // Sends the mirror window to fullscreen via niri. Uses the focused-window
+  // shortcut after first focusing the matching window by title.
+  function fullscreenAirplayWindow() {
+    _fullscreenProc.running = false
+    _fullscreenProc.running = true
+  }
+
+  property Process _fullscreenProc: Process {
+    command: ["sh", "-c",
+      "WID=$(niri msg --json windows 2>/dev/null | " +
+      "jq -r '.[] | select((.app_id // \"\") | test(\"uxplay|waylandsink\"; \"i\")) | .id' | head -1); " +
+      "[ -n \"$WID\" ] && niri msg action fullscreen-window --id \"$WID\""
+    ]
+  }
+
+  // Check uxplay is installed before exposing the toggle.
+  property Process _airplayCheckProc: Process {
+    running: true
+    command: ["sh", "-c", "command -v uxplay"]
+    stdout: StdioCollector {
+      onStreamFinished: root.airplayAvailable = text.trim().length > 0
+    }
+  }
+
+  property Process _airplayProc: Process {
+    command: [root._scriptPath, root.airplayName]
+    onRunningChanged: {
+      root.airplayRunning = running
+      if (!running) root.airplayConnected = false
+    }
+    onExited: (code, status) => {
+      if (code !== 0 && code !== 143 /* SIGTERM */) {
+        root.airplayError = "uxplay exited (code " + code + ")"
+      }
+    }
+    // uxplay reports state on stderr.
+    stderr: SplitParser {
+      onRead: line => {
+        if (line.indexOf("Accepted client") !== -1 ||
+            line.indexOf("Begin streaming") !== -1 ||
+            line.indexOf("RAOP") !== -1) {
+          root.airplayConnected = true
+        }
+        if (line.indexOf("client disconnected") !== -1 ||
+            line.indexOf("Connection closed") !== -1 ||
+            line.indexOf("Stopping") !== -1) {
+          root.airplayConnected = false
+        }
+        if (line.indexOf("ERROR") !== -1 || line.indexOf("failed") !== -1) {
+          root.airplayError = line
+        }
+      }
+    }
+  }
+
   property var _devicesMap: ({})
 
   readonly property int _stateConnected:     1
@@ -23,7 +99,6 @@ Item {
   readonly property int _statePairIncoming:  4
   readonly property int _statePairOutgoing:  8
 
-  // ── Lifecycle ────────────────────────────────────────────────────────────────
   Component.onCompleted: {
     _checkAvailability()
   }
@@ -32,7 +107,6 @@ Item {
     setMainDevice(pluginApi?.pluginSettings?.mainDeviceId || "")
   }
 
-  // ── IPC toggle ───────────────────────────────────────────────────────────────
   IpcHandler {
     target: "plugin:valent-connect"
     function toggle() {
@@ -42,7 +116,6 @@ Item {
     }
   }
 
-  // ── Helper functions (called by other entry points via pluginApi.mainInstance) ─
   function getConnectionStateIcon(device, available) {
     if (!available)
       return "exclamation-circle"
@@ -67,7 +140,6 @@ Item {
     return "control_center.state.connected"
   }
 
-  // ── Object-path escaping ─────────────────────────────────────────────────────
   function escapeObjectPath(id) {
     var result = ""
     for (var i = 0; i < id.length; i++) {
@@ -87,7 +159,6 @@ Item {
     return "/ca/andyholmes/Valent/Device/" + escapeObjectPath(deviceId)
   }
 
-  // ── Service functions ────────────────────────────────────────────────────────
   function setMainDevice(deviceId) {
     mainDeviceId = deviceId || ""
     _updateMainDevice()
@@ -133,7 +204,6 @@ Item {
     proc.running = true
   }
 
-  // ── Internal helpers ─────────────────────────────────────────────────────────
   function _checkAvailability() {
     _listNamesProc.running = true
   }
@@ -176,7 +246,6 @@ Item {
     mainDevice = found
   }
 
-  // ── Process: check if Valent is on the bus ───────────────────────────────────
   property Process _listNamesProc: Process {
     command: ["gdbus", "call", "--session",
               "--dest", "org.freedesktop.DBus",
@@ -198,7 +267,6 @@ Item {
     }
   }
 
-  // ── Process: GetManagedObjects ───────────────────────────────────────────────
   property Process _getManagedProc: Process {
     command: ["gdbus", "call", "--session",
               "--dest", "ca.andyholmes.Valent",
@@ -254,7 +322,6 @@ Item {
         root._devicesMap = newMap
         root._rebuildArray()
 
-        // Fetch battery + connectivity for connected+paired devices
         var keys = Object.keys(newMap)
         for (var i = 0; i < keys.length; i++) {
           var dev = newMap[keys[i]]
@@ -267,8 +334,6 @@ Item {
     }
   }
 
-  // ── Battery fetch ────────────────────────────────────────────────────────────
-  // Output: ((true, signature '', [<{'charging': <false>, 'percentage': <64.0>, ...}>]),)
   function _fetchBattery(deviceId) {
     var proc = _batteryProcComp.createObject(root, { _deviceId: deviceId })
     proc.running = true
@@ -304,8 +369,6 @@ Item {
     }
   }
 
-  // ── Connectivity fetch ───────────────────────────────────────────────────────
-  // Output: ((true, signature '', [<{'signal-strengths': <{'1': <{'network-type': <'LTE'>, 'signal-strength': <int64 3>}>}>}>]),)
   function _fetchConnectivity(deviceId) {
     var proc = _connProcComp.createObject(root, { _deviceId: deviceId })
     proc.running = true
@@ -340,7 +403,6 @@ Item {
     }
   }
 
-  // ── Action fire-and-forget ───────────────────────────────────────────────────
   property Component _actionProcComp: Component {
     Process {
       id: actProc
@@ -357,7 +419,6 @@ Item {
     }
   }
 
-  // ── Periodic refresh ─────────────────────────────────────────────────────────
   property Timer _refreshTimer: Timer {
     interval: 5000
     running:  true

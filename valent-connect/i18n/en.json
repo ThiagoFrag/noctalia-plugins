@@ -30,6 +30,16 @@
     },
     "refresh": "Refresh"
   },
+  "airplay": {
+    "title": "AirPlay Receiver",
+    "start": "Start",
+    "stop": "Stop",
+    "idle": "Start to mirror your iPhone screen",
+    "running": "Waiting — open Control Center on iPhone and tap Screen Mirroring",
+    "connected": "Connected — mirroring active",
+    "not-installed": "uxplay is not installed — run: paru -S uxplay",
+    "maximize": "Fullscreen mirror window"
+  },
   "bar": {
     "tooltip": "Connected Devices"
   },

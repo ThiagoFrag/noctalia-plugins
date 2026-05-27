@@ -82,7 +82,7 @@ Item {
       anchors { fill: parent; margins: Style.marginL }
       spacing: Style.marginL
 
-      // ── Header ───────────────────────────────────────────────────────────────
+      // Header
       NBox {
         id: headerBox
         Layout.fillWidth: true
@@ -162,7 +162,7 @@ Item {
         }
       }
 
-      // ── Content loader ───────────────────────────────────────────────────────
+      // Content loader
       Loader {
         Layout.fillWidth: true
         Layout.fillHeight: true
@@ -181,7 +181,12 @@ Item {
         }
       }
 
-      // ── CARD: connected ──────────────────────────────────────────────────────
+      AirplayCard {
+        main: root.main
+        pluginApi: root.pluginApi
+      }
+
+      // CARD: connected
       Component {
         id: deviceConnectedCard
 
@@ -258,15 +263,20 @@ Item {
             RowLayout {
               spacing: Style.marginM
 
-              Rectangle {
+              // Phone mockup with live data
+              Item {
                 width: 100 * Style.uiScaleRatio
-                color: "transparent"
                 Layout.fillHeight: true
-                Layout.alignment: Qt.AlignCenter
+                Layout.alignment: Qt.AlignVCenter
 
                 PhoneDisplay {
-                  Layout.alignment: Qt.AlignCenter
-                  backgroundImage: ""
+                  anchors.fill: parent
+                  backgroundImage:   ""
+                  batteryCharge:     main.mainDevice?.batteryCharge    ?? -1
+                  batteryCharging:   main.mainDevice?.batteryCharging  ?? false
+                  networkStrength:   main.mainDevice?.networkStrength  ?? -1
+                  networkType:       main.mainDevice?.networkType      ?? ""
+                  notificationCount: main.mainDevice?.notificationIds?.length ?? 0
                 }
               }
 
@@ -351,7 +361,7 @@ Item {
         }
       }
 
-      // ── CARD: not paired ─────────────────────────────────────────────────────
+      // CARD: not paired
       Component {
         id: noDevicePairedCard
 
@@ -424,7 +434,7 @@ Item {
         }
       }
 
-      // ── CARD: no devices ─────────────────────────────────────────────────────
+      // CARD: no devices
       Component {
         id: noDevicesAvailableCard
 
@@ -456,7 +466,7 @@ Item {
         }
       }
 
-      // ── CARD: device not reachable ───────────────────────────────────────────
+      // CARD: device not reachable
       Component {
         id: deviceNotReachableCard
 
@@ -493,7 +503,7 @@ Item {
         }
       }
 
-      // ── CARD: daemon not running ─────────────────────────────────────────────
+      // CARD: daemon not running
       Component {
         id: daemonNotRunningCard
 
@@ -533,7 +543,7 @@ Item {
         }
       }
 
-      // ── CARD: device switcher ────────────────────────────────────────────────
+      // CARD: device switcher
       Component {
         id: deviceSwitcherCard
 
