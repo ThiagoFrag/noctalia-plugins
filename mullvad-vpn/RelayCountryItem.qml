@@ -67,10 +67,6 @@ Rectangle {
         icon: root.expanded ? "chevron-up" : "chevron-down"
         pointSize: Style.fontSizeM
         color: Color.mOnSurfaceVariant
-
-        Behavior on rotation {
-          NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
-        }
       }
     }
 

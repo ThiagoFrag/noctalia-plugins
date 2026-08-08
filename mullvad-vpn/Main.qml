@@ -55,7 +55,6 @@ Item {
   property bool nmCliAvailable: false
   property bool nmEditorAvailable: false
   property var _nmPending: ({})
-  property var _nmLines: []
 
   function t(key, data) {
     if (!pluginApi) return key
@@ -73,7 +72,8 @@ Item {
     // wl-copy works on Hyprland / Niri / Sway / Labwc; an xclip fallback covers X11 sessions.
     var safe = String(text).replace(/'/g, "'\\''")
     Quickshell.execDetached(["sh", "-c", "printf %s '" + safe + "' | wl-copy 2>/dev/null || printf %s '" + safe + "' | xclip -selection clipboard 2>/dev/null"])
-    toast?.showNotice(t("toast.title"), t("toast.copied", { text: text }), "clipboard")
+    var preview = text.length > 40 ? text.substring(0, 37) + "…" : text
+    toast?.showNotice(t("toast.title"), t("toast.copied", { text: preview }), "clipboard")
   }
 
   function flagEmoji(code) {
@@ -88,6 +88,10 @@ Item {
   // Mullvad CLI processes
   // ──────────────────────────────────────────────────────────────────────
 
+  // `which` runs only once per session; once the binary is found, every poll
+  // skips straight to `mullvad status`.
+  property bool _binariesProbed: false
+
   Process {
     id: whichProc
     stdout: StdioCollector {}
@@ -100,13 +104,16 @@ Item {
       } else {
         root.isRefreshing = false
         root.status = "unknown"
+        root.daemonRunning = false
       }
-      // NetworkManager polls run independently — they don't depend on Mullvad.
-      if (root.showNetworkManagerVpns) {
+      if (root.showNetworkManagerVpns && !root._binariesProbed) {
         nmWhichProc.command = ["which", "nmcli"]
         nmWhichProc.running = true
         nmEditorWhichProc.command = ["which", "nm-connection-editor"]
         nmEditorWhichProc.running = true
+        root._binariesProbed = true
+      } else if (root.showNetworkManagerVpns && root.nmCliAvailable) {
+        nmListProc.running = true
       }
     }
   }
@@ -165,6 +172,8 @@ Item {
       if (code === 0) {
         root.parseRelays(String(relayListProc.stdout.text || ""))
         root.relaysLoaded = true
+      } else {
+        Logger.w("MullvadVPN", "relay list failed: " + String(relayListProc.stderr.text || "").trim())
       }
     }
   }
@@ -236,40 +245,39 @@ Item {
   Process {
     id: nmListProc
     command: ["nmcli", "-t", "-f", "NAME,TYPE,STATE,UUID", "connection", "show"]
-    stdout: SplitParser {
-      onRead: line => {
-        if (line.trim() !== "") root._nmLines.push(line)
-      }
-    }
+    stdout: StdioCollector {}
+    stderr: StdioCollector {}
     onExited: (code) => {
-      if (code === 0) {
-        var parsed = []
-        var pending = Object.assign({}, root._nmPending)
-        for (var i = 0; i < root._nmLines.length; i++) {
-          var parts = root._nmLines[i].split(":")
-          if (parts.length < 4) continue
-          var type = parts[1]
-          if (type !== "vpn" && type !== "wireguard") continue
-          var uuid = parts[3]
-          if (pending[uuid]) {
-            var wasConnecting = pending[uuid] === "connect"
-            var nowConnected = parts[2] === "activated"
-            if ((wasConnecting && nowConnected) || (!wasConnecting && !nowConnected)) {
-              delete pending[uuid]
-            }
+      if (code !== 0) return
+      var raw = String(nmListProc.stdout.text || "")
+      var lines = raw.split("\n")
+      var parsed = []
+      var pending = Object.assign({}, root._nmPending)
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i]
+        if (!line || line.trim() === "") continue
+        var parts = line.split(":")
+        if (parts.length < 4) continue
+        var type = parts[1]
+        if (type !== "vpn" && type !== "wireguard") continue
+        var uuid = parts[3]
+        if (pending[uuid]) {
+          var wasConnecting = pending[uuid] === "connect"
+          var nowConnected = parts[2] === "activated"
+          if ((wasConnecting && nowConnected) || (!wasConnecting && !nowConnected)) {
+            delete pending[uuid]
           }
-          parsed.push({
-            name: parts[0],
-            type: type,
-            connected: parts[2] === "activated",
-            isLoading: !!pending[uuid],
-            uuid: uuid
-          })
         }
-        root._nmPending = pending
-        root.nmVpnList = parsed
+        parsed.push({
+          name: parts[0],
+          type: type,
+          connected: parts[2] === "activated",
+          isLoading: !!pending[uuid],
+          uuid: uuid
+        })
       }
-      root._nmLines = []
+      root._nmPending = pending
+      root.nmVpnList = parsed
     }
   }
 
@@ -348,41 +356,45 @@ Item {
     whichProc.running = true
   }
 
+  // All Mullvad actions share `actionProc`. Queue is single-slot — if a command
+  // is already in flight we drop the new one rather than letting properties race.
+  function _runAction(cmd, label, toastKey) {
+    if (actionProc.running) {
+      Logger.d("MullvadVPN", "Action skipped, another one is in flight: " + cmd.join(" "))
+      return false
+    }
+    actionProc.label = label
+    actionProc.toastKey = toastKey
+    actionProc.command = cmd
+    actionProc.running = true
+    return true
+  }
+
   function connectMullvad() {
     if (!installed) {
       toast?.showError(t("toast.title"), t("toast.not-installed"), "alert-circle")
       return
     }
-    status = "connecting"
-    actionProc.label = relayLabel()
-    actionProc.toastKey = "connected"
-    actionProc.command = ["mullvad", "connect"]
-    actionProc.running = true
+    if (_runAction(["mullvad", "connect"], relayLabel(), "connected")) {
+      status = "connecting"
+    }
   }
 
   function disconnectMullvad() {
     if (!installed) return
-    status = "disconnecting"
-    actionProc.label = ""
-    actionProc.toastKey = "disconnected"
-    actionProc.command = ["mullvad", "disconnect"]
-    actionProc.running = true
+    if (_runAction(["mullvad", "disconnect"], "", "disconnected")) {
+      status = "disconnecting"
+    }
   }
 
   function reconnectMullvad() {
     if (!installed) return
-    actionProc.label = relayLabel()
-    actionProc.toastKey = "connected"
-    actionProc.command = ["mullvad", "reconnect"]
-    actionProc.running = true
+    _runAction(["mullvad", "reconnect"], relayLabel(), "connected")
   }
 
   function setRelayAny() {
     if (!installed) return
-    actionProc.label = t("panel.any-location")
-    actionProc.toastKey = "relay"
-    actionProc.command = ["mullvad", "relay", "set", "location", "any"]
-    actionProc.running = true
+    _runAction(["mullvad", "relay", "set", "location", "any"], t("panel.any-location"), "relay")
   }
 
   function setRelayLocation(countryCode, cityCode, hostname) {
@@ -391,26 +403,17 @@ Item {
     var label = countryCode.toUpperCase()
     if (cityCode) { cmd.push(cityCode); label = cityCode + ", " + countryCode.toUpperCase() }
     if (hostname) { cmd.push(hostname); label = hostname }
-    actionProc.label = label
-    actionProc.toastKey = "relay"
-    actionProc.command = cmd
-    actionProc.running = true
+    _runAction(cmd, label, "relay")
   }
 
   function setKillSwitch(enabled) {
     if (!installed) return
-    actionProc.label = ""
-    actionProc.toastKey = enabled ? "killswitch-on" : "killswitch-off"
-    actionProc.command = ["mullvad", "lockdown-mode", "set", enabled ? "on" : "off"]
-    actionProc.running = true
+    _runAction(["mullvad", "lockdown-mode", "set", enabled ? "on" : "off"], "", enabled ? "killswitch-on" : "killswitch-off")
   }
 
   function setLanSharing(enabled) {
     if (!installed) return
-    actionProc.label = ""
-    actionProc.toastKey = ""
-    actionProc.command = ["mullvad", "lan", "set", enabled ? "allow" : "block"]
-    actionProc.running = true
+    _runAction(["mullvad", "lan", "set", enabled ? "allow" : "block"], "", "")
   }
 
   function loginMullvad(accountNumber) {
@@ -452,7 +455,7 @@ Item {
   }
 
   function nmConnect(uuid, name) {
-    if (!uuid) return
+    if (!uuid || nmActionProc.running) return
     _markNmPending(uuid, "connect")
     nmActionProc.targetUuid = uuid
     nmActionProc.targetName = name || uuid
@@ -462,7 +465,7 @@ Item {
   }
 
   function nmDisconnect(uuid, name) {
-    if (!uuid) return
+    if (!uuid || nmActionProc.running) return
     _markNmPending(uuid, "disconnect")
     nmActionProc.targetUuid = uuid
     nmActionProc.targetName = name || uuid

@@ -55,7 +55,6 @@ Item {
       ColumnLayout {
         id: mainColumn
         width: parent.width
-        anchors.margins: Style.marginL
         spacing: Style.marginM
 
         // ── Header ────────────────────────────────────────────────────────
@@ -561,7 +560,7 @@ Item {
                 outlined: true
                 fontSize: Style.fontSizeXS
                 enabled: main?.nmEditorAvailable ?? false
-                tooltipText: !(main?.nmEditorAvailable ?? false) ? pluginApi?.tr("panel.section.editor-hint") : ""
+                tooltipText: (main?.nmEditorAvailable ?? false) ? "" : (pluginApi?.tr("panel.section.editor-hint") || "")
                 onClicked: main?.nmAdd("vpn")
               }
 
@@ -571,7 +570,7 @@ Item {
                 outlined: true
                 fontSize: Style.fontSizeXS
                 enabled: main?.nmEditorAvailable ?? false
-                tooltipText: !(main?.nmEditorAvailable ?? false) ? pluginApi?.tr("panel.section.editor-hint") : ""
+                tooltipText: (main?.nmEditorAvailable ?? false) ? "" : (pluginApi?.tr("panel.section.editor-hint") || "")
                 onClicked: main?.nmAdd("wireguard")
               }
             }
